@@ -4,6 +4,7 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import socket
 import tempfile
 import threading
@@ -17,6 +18,27 @@ ORIGIN_HOSTS = frozenset(('raw.githubusercontent.com', 'github.com',
 PRIVATE = tuple(ipaddress.ip_network(n) for n in
     ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
 MAX_BYTES = 16 * 1024 * 1024
+
+
+def lab_name(name):
+    return (re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,13}', name) is not None
+            and name.lower() != 'index.html')
+
+
+def lab_selection(root, names):
+    if not names or not root.is_dir() or root.is_symlink():
+        raise ValueError('Select a staged build under an existing companion root')
+    routes = set()
+    for name in names:
+        if not lab_name(name):
+            raise ValueError('Use the short name printed by lab.py')
+        route = 'lab/' + name
+        path = root / route
+        if (path.parent.is_symlink() or path.is_symlink() or not path.is_file()
+                or not 0 < path.stat().st_size <= MAX_BYTES):
+            raise ValueError('Missing or invalid staged build: ' + name)
+        routes.add(route)
+    return frozenset(routes)
 
 
 def safe_route(route):
@@ -102,7 +124,9 @@ def lan_settings(bind, subnet):
     return address, lan
 
 
-def make_handler(root, catalog):
+def make_handler(root, catalog, *, lab_only=None):
+    if lab_only is not None:
+        catalog = {}
     root = root.resolve()
     locks = {route: threading.Lock() for route in catalog}
 
@@ -120,6 +144,9 @@ def make_handler(root, catalog):
             parsed = urlsplit(self.path)
             rel = unquote(parsed.path).lstrip('/') or 'index.html'
             target = root / rel
+            if lab_only is not None and (rel not in lab_only or not target.is_file()):
+                self.send_error(404)
+                return None
             if (parsed.query or not safe_route(rel)
                     or any(p.is_symlink() for p in [target, *target.parents])):
                 self.send_error(403)
@@ -143,21 +170,30 @@ def main():
     parser.add_argument('--lan', required=True, help='Allowed private IPv4 subnet in CIDR form')
     parser.add_argument('--port', type=int, default=8086)
     parser.add_argument('--root', type=Path, default=Path(__file__).parent / 'public')
-    parser.add_argument('--catalog', type=Path, default=Path(__file__).parent / 'catalog.json')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--catalog', type=Path, default=Path(__file__).parent / 'catalog.json')
+    mode.add_argument('--lab-only', metavar='NAME', action='append',
+                      help='Serve only this staged build; repeat for more, no catalog')
     args = parser.parse_args()
     try:
         address, lan = lan_settings(args.bind, args.lan)
-        catalog = load_catalog(args.catalog)
+        selection = None
+        if args.lab_only is None:
+            catalog = load_catalog(args.catalog)
+        else:
+            selection = lab_selection(args.root, args.lab_only)
+            catalog = {}
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
-    args.root.mkdir(parents=True, exist_ok=True)
+    if selection is None:
+        args.root.mkdir(parents=True, exist_ok=True)
 
     class Server(ThreadingHTTPServer):
         daemon_threads = True
         def verify_request(self, request, client_address):
             request.settimeout(20)
             return ipaddress.ip_address(client_address[0]) in lan
-    Server((str(address), args.port), make_handler(args.root, catalog)).serve_forever()
+    Server((str(address), args.port), make_handler(args.root, catalog, lab_only=selection)).serve_forever()
 
 
 if __name__ == '__main__':

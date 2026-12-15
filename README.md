@@ -9,6 +9,8 @@ upgrades, removal, and repair instead of ELKSLODGE's fixed package list.
 
 The source, packages, and documentation below remain available for reference
 and reuse. This notice does not mean these packages have been migrated to EPT.
+For ad hoc builds, the [LAN companion's lab route](server/README.md#lab-builds-separate-from-ept)
+serves explicitly staged artifacts without touching EPT or the old installer.
 
 A small lodge for ELKS software: native 8086 programs, their source, and a
 self-hosted companion for getting them onto an old PC. MicroWeb visitors are

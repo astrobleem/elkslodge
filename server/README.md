@@ -28,6 +28,33 @@ MicroWeb is a browser, not a DOS implementation of the ELKS package client.
 Set `ELKSLODGE_SERVER=http://YOUR_LAN_IPV4:8086` on ELKS before using the
 bootstrap. See `../client/README.md` for install, upgrade and recovery.
 
+## Lab builds, separate from EPT
+
+Use the companion to hand out a specific test build on the trusted LAN,
+without adding a package or changing any installed files. For the lab by
+itself, skip `prepare.py`, make an empty folder and select the build to offer:
+
+    mkdir shelf
+    python3 server/lab.py --root shelf reelquiet /path/to/build/reelquiet
+    python3 server/server.py --root shelf --lab-only reelquiet --bind YOUR_LAN_IPV4 --lan YOUR_LAN_SUBNET/24
+
+Use the real subnet size. Repeat `--lab-only NAME` for a second staged build.
+Only those named downloads are available. Even in a previously prepared
+root, the lab-only server skips the catalog, installer, homepage and other
+builds. A missing selection stops startup. Omit the flag only if you intend
+to run the regular companion instead.
+
+Each name is immutable; choose a fresh name for a new build. Only short
+letters/digits/dot/hyphen/underscore names are accepted. Nothing is pulled
+from upstream or added to the package catalog.
+
+On ELKS the tester uses the existing curl client:
+
+    curl -o /tmp/reelquiet http://YOUR_LAN_IPV4:8086/lab/reelquiet
+
+This downloads a file only. It does not install or execute it. Movie
+streaming and HTTP range/reconnect tests still use a separate movie relay.
+
 ## Optional upstream fetching
 
 An administrator can edit a catalog entry's `url` to a trusted HTTPS artifact

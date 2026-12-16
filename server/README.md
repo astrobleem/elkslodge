@@ -52,8 +52,15 @@ On ELKS the tester uses the existing curl client:
 
     curl -o /tmp/reelquiet http://YOUR_LAN_IPV4:8086/lab/reelquiet
 
-This downloads a file only. It does not install or execute it. Movie
-streaming and HTTP range/reconnect tests still use a separate movie relay.
+Use a fresh destination. This downloads a file only. It does not install
+or execute it. If the trusted `client/labcheck` script is already on the
+guest, run the second line printed by `lab.py` from the script's directory.
+It checks the byte count and ELKS md5sum without changing the file. Only
+consider a separate chmod and launch of a reviewed build after both curl
+and the check have succeeded. Use the values from the staging computer,
+not the download. This detects accidental damage, not authenticity or
+malicious changes. Movie streaming and HTTP range/reconnect tests still
+use a separate movie relay.
 
 ## Optional upstream fetching
 

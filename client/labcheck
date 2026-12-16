@@ -1,0 +1,27 @@
+#!/bin/sh
+# Read-only transfer check for an already downloaded, trusted lab build.
+if test "$#" != 3; then
+    echo "Usage: sh labcheck FILE BYTES MD5"
+    exit 2
+fi
+if test ! -f "$1"; then
+    echo "Missing lab build"
+    exit 1
+fi
+count=`wc -c < "$1"` || exit 1
+# ELKS wc pads with spaces. Compare decimal text, not 16-bit shell numbers.
+bytes=
+for word in $count; do
+    bytes=$word
+done
+if test -z "$bytes" || test "$bytes" = 0 || test "$bytes" != "$2"; then
+    echo "Wrong lab build length"
+    exit 1
+fi
+result=`md5sum < "$1"` || exit 1
+if test "$result" != "$3  -"; then
+    echo "Lab build contents differ"
+    exit 1
+fi
+echo "Lab transfer OK"
+exit 0

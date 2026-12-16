@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stage explicitly chosen scratch builds without using the package catalog."""
 import argparse
+import hashlib
 import os
 import stat
 import tempfile
@@ -10,6 +11,10 @@ from server import MAX_BYTES, lab_name
 
 
 def stage(root, name, source):
+    return _stage(root, name, source)[0]
+
+
+def _stage(root, name, source):
     if not lab_name(name):
         raise ValueError('Use a 1-14 character artifact name (letters, digits, dot, hyphen, underscore)')
     if not root.is_dir() or root.is_symlink():
@@ -31,12 +36,14 @@ def stage(root, name, source):
                 raise ValueError('Artifact must be a regular file between 1 byte and 16 MiB')
             with tempfile.NamedTemporaryFile(dir=lab, prefix='.lab-', delete=False) as out:
                 temp = Path(out.name)
+                digest = hashlib.md5(usedforsecurity=False)  # ELKS md5sum transfer check
                 remaining = size
                 while remaining:
                     data = inp.read(min(remaining, 65536))
                     if not data:
                         raise ValueError('Source changed during staging')
                     out.write(data)
+                    digest.update(data)
                     remaining -= len(data)
                 if inp.read(1):
                     raise ValueError('Source changed during staging')
@@ -44,7 +51,7 @@ def stage(root, name, source):
                 os.fsync(out.fileno())
         # Publish a completed file atomically, and never replace an existing name.
         os.link(temp, target)
-        return size
+        return size, digest.hexdigest()
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)
@@ -57,10 +64,11 @@ def main():
     parser.add_argument('source', type=Path)
     args = parser.parse_args()
     try:
-        n = stage(args.root, args.name, args.source)
+        n, digest = _stage(args.root, args.name, args.source)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f'/lab/{args.name} ({n} bytes)')
+    print(f'sh labcheck /tmp/{args.name} {n} {digest}')
 
 
 if __name__ == '__main__':

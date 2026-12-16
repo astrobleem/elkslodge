@@ -3,6 +3,7 @@ import contextlib
 import http.client
 import io
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -38,6 +39,7 @@ def invoke(main, *args):
     with patch.object(sys, 'argv', ['test', *(str(a) for a in args)]), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         main()
+        return sys.stdout.getvalue()
 
 
 class LabSelection(unittest.TestCase):
@@ -86,6 +88,35 @@ class LabSelection(unittest.TestCase):
         for path in ('get', 'elkslodge', 'neofetch-1.1', 'lab/old3'):
             self.assertEqual(request(normal, '/' + path).read(), (self.root / path).read_bytes())
         self.assertEqual(catalog_path.read_bytes(), before)
+
+    def test_read_only_labcheck(self):
+        # Check the exact guest command printed by the staging CLI on
+        # both a real ELKS program and a payload above the 16-bit boundary.
+        project = Path(__file__).resolve().parents[1]
+        for name, source in [('neo', project / 'packages/neofetch/bin/neofetch'),
+                             ('big', self.build)]:
+            command = invoke(lab.main, '--root', self.root, name, source).splitlines()[1].split()
+            self.assertEqual(command[:3], ['sh', 'labcheck', '/tmp/' + name])
+            handler = server.make_handler(self.root, {},
+                                          lab_only=server.lab_selection(self.root, [name]))
+            response = request(handler, '/lab/' + name)
+            self.assertEqual(response.status, 200)
+            payload = response.read()
+            self.assertEqual(payload, source.read_bytes())
+            output = self.root.parent / name
+            command[2] = str(output)
+            for body, rc, line in [
+                    (payload[:-1], 1, 'Wrong lab build length'),
+                    (payload + b'x', 1, 'Wrong lab build length'),
+                    (payload[:-1] + bytes([payload[-1] ^ 1]), 1, 'Lab build contents differ'),
+                    (payload, 0, 'Lab transfer OK')]:
+                output.write_bytes(body)
+                output.chmod(0o600)
+                run = subprocess.run(command, cwd=project / 'client',
+                                     capture_output=True, text=True)
+                self.assertEqual((run.returncode, run.stdout.strip()), (rc, line), run.stderr)
+                self.assertEqual(output.read_bytes(), body)
+                self.assertEqual(output.stat().st_mode & 0o777, 0o600)
 
     def test_restage_keeps_selected_bytes(self):
         before = self.build.read_bytes()

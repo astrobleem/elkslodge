@@ -1,0 +1,64 @@
+#!/bin/sh
+# For a private, single-writer ELKS lab directory containing labcheck.
+# ELKS mv can unlink its destination before renaming. Publish a new
+# immutable generation instead; never change a previously visible file.
+umask 077
+action=$1
+name=$2
+case "$name" in
+    */*|???????????????*) echo "Bad lab name"; exit 2 ;;
+    [a-zA-Z0-9]*) ;;
+    *) echo "Bad lab name"; exit 2 ;;
+esac
+root=./slots/$name
+case "$action" in
+    stage)
+        if test "$#" != 5; then
+            echo "Usage: sh labslot stage NAME FILE BYTES MD5"
+            exit 2
+        fi
+        test -f "$3" || exit 1
+        test -d ./slots || mkdir ./slots || exit 1
+        test -d "$root" || mkdir "$root" || exit 1
+        ;;
+    run)
+        shift
+        shift
+        ;;
+    *)
+        echo "Usage: sh labslot stage NAME FILE BYTES MD5 | run NAME [ARGS...]"
+        exit 2 ;;
+esac
+current=
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+do
+    slot=$root/$i
+    if test -d "$slot/ready"; then
+        current=$slot
+    elif test ! -d "$slot"; then
+        break
+    fi
+done
+if test "$action" = run; then
+    if test -z "$current"; then
+        echo "No ready lab build"
+        exit 1
+    fi
+    exec "$current/app" "$@"
+    exit 1
+fi
+# mkdir reserves a fresh slot. A crashed transfer leaves a non-ready
+# directory, which readers ignore. Leave any interrupted slot untouched.
+if test -d "$slot"; then
+    echo "Lab slots full"
+    exit 1
+fi
+mkdir "$slot" || exit 1
+cat < "$3" > "$slot/app" &&
+    sh ./labcheck "$slot/app" "$4" "$5" &&
+    chmod 700 "$slot/app" &&
+    mkdir "$slot/ready" && exit 0
+# Only clean up this invocation's private, unpublished copy.
+rm -f "$slot/app"
+rmdir "$slot"
+exit 1

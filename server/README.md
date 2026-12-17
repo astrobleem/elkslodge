@@ -99,3 +99,21 @@ Release 0.5 serves neofetch 1.1 at `/neofetch-1.1`. The original `/neofetch`
 (1.0) and `/elkslodge-0.4` payloads remain available for older clients.
 The source for these compatibility binaries is retained in the repository
 [0.4 commit](https://github.com/astrobleem/elkslodge/tree/7cf87883d14fa154c89cfa13580b1f4106bfbdbd).
+
+### Optional lab-only update
+
+In a fresh, private, single-writer ELKS directory containing trusted copies
+of `client/labcheck` and `client/labslot`, use the byte count and MD5 from
+the staging computer. Download to a separate fresh file each time.
+For example, to update the lab name `neo` and separately ask it to run:
+
+    sh labslot stage neo /tmp/neo11 BYTES MD5
+    sh labslot run neo --version
+
+The stage step copies to a new slot, checks the copy, and marks it ready
+only after chmod succeeds. It never launches the program. The run step
+selects the latest ready slot. A failed transfer or interruption before
+publication leaves the previous version selectable. Use a fresh directory
+after 16 slots (including interrupted copies); do not edit or remove slots
+individually. This avoids ELKS mv's unlink-before-rename gap. It is not a
+power-loss durability guarantee or an update to installed packages.
